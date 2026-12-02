@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101827" />
+    <meta
+      name="description"
+      content="Connect with people and have private conversations."
+    />
+    <title>Connect — Talk to people</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+
+    <main id="authView" class="auth-shell">
+      <section class="auth-intro">
+        <div class="brand brand-large">
+          <span class="brand-mark">c</span><span>connect</span>
+        </div>
+        <p class="eyebrow">A LITTLE CLOSER, EVERY DAY</p>
+        <h1>Good conversations<br /><span>start here.</span></h1>
+        <p class="intro-copy">
+          Meet people, make your profile, and keep the conversation going — all
+          in one simple place.
+        </p>
+        <div class="intro-note">
+          <span class="online-dot"></span> A simple space for real conversations
+        </div>
+      </section>
+
+      <section class="auth-card glass-card">
+        <div class="auth-heading">
+          <p class="eyebrow" id="authEyebrow">WELCOME TO CONNECT</p>
+          <h2 id="authTitle">Sign in</h2>
+          <p id="authSubtitle">Pick up where your conversations left off.</p>
+        </div>
+        <form id="authForm" class="form-stack">
+          <div id="signupFields" class="hidden">
+            <label for="displayName">Your name</label>
+            <input
+              id="displayName"
+              type="text"
+              maxlength="50"
+              placeholder="e.g. Alex Morgan"
+              autocomplete="name"
+            />
+            <label for="username">Username</label>
+            <input
+              id="username"
+              type="text"
+              maxlength="24"
+              placeholder="e.g. alexmorgan"
+              autocomplete="username"
+            />
+            <small class="field-hint"
+              >Use 3–24 letters, numbers, or underscores.</small
+            >
+          </div>
+          <label for="email">Email address</label>
+          <input
+            id="email"
+            type="email"
+            placeholder="you@example.com"
+            autocomplete="email"
+            required
+          />
+          <label for="password">Password</label>
+          <input
+            id="password"
+            type="password"
+            placeholder="At least 6 characters"
+            minlength="6"
+            autocomplete="current-password"
+            required
+          />
+          <div id="authMessage" class="message hidden" role="status"></div>
+          <button id="authSubmit" class="button button-primary" type="submit">
+            Sign in <span>→</span>
+          </button>
+        </form>
+        <p class="auth-switch">
+          <span id="switchPrompt">New to Connect?</span>
+          <button id="switchAuth" class="text-button" type="button">
+            Create an account
+          </button>
+        </p>
+        <p class="privacy-note">
+          By continuing, you agree to use Connect respectfully and responsibly.
+        </p>
+      </section>
+    </main>
+
+    <main id="chatView" class="app-shell hidden">
+      <aside class="sidebar glass-card">
+        <div class="sidebar-top">
+          <div class="brand">
+            <span class="brand-mark">c</span><span>connect</span>
+          </div>
+          <button
+            id="editProfileBtn"
+            class="icon-button profile-edit-shortcut"
+            title="Edit profile"
+            aria-label="Edit profile"
+          >
+            ✎
+          </button>
+        </div>
+        <div class="my-profile" id="myProfileCard">
+          <div class="avatar avatar-large" id="myAvatar">?</div>
+          <div class="my-profile-copy">
+            <strong id="myDisplayName">Your name</strong
+            ><span id="myUsername">@username</span>
+          </div>
+          <button
+            id="profileChevron"
+            class="chevron-button"
+            aria-label="Edit profile"
+          >
+            ⌄
+          </button>
+        </div>
+        <div class="sidebar-section-heading">
+          <span>PEOPLE</span><span class="tiny-label">FIND SOMEONE</span>
+        </div>
+        <div class="search-wrap">
+          <span class="search-icon">⌕</span
+          ><input
+            id="peopleSearch"
+            type="search"
+            placeholder="Search people..."
+            aria-label="Search people"
+          />
+        </div>
+        <div id="peopleList" class="people-list">
+          <div class="empty-list">
+            <div class="empty-icon">⌕</div>
+            <span>Search for people to start a conversation.</span>
+          </div>
+        </div>
+        <div class="sidebar-footer">
+          <span class="online-dot"></span><span>You're signed in</span
+          ><button id="signOutBtn" class="text-button signout-button">
+            Sign out
+          </button>
+        </div>
+      </aside>
+
+      <section class="conversation-panel glass-card">
+        <header id="chatHeader" class="chat-header">
+          <div class="header-placeholder">
+            <div class="header-symbol">✳</div>
+            <div>
+              <strong>Your conversations</strong
+              ><span>Choose someone to say hello.</span>
+            </div>
+          </div>
+        </header>
+        <section id="welcomePanel" class="welcome-panel">
+          <div class="welcome-art">
+            <div class="art-orbit orbit-a"></div>
+            <div class="art-orbit orbit-b"></div>
+            <div class="art-core">c</div>
+            <span class="art-spark spark-a">✦</span
+            ><span class="art-spark spark-b">✧</span
+            ><span class="art-spark spark-c">·</span>
+          </div>
+          <p class="eyebrow">YOUR SPACE TO CONNECT</p>
+          <h2>Every good connection<br />begins with <span>hello.</span></h2>
+          <p>
+            Find someone in the people list and start a private conversation.
+          </p>
+        </section>
+        <section
+          id="messagesArea"
+          class="messages-area hidden"
+          aria-live="polite"
+        ></section>
+        <form id="messageForm" class="composer hidden">
+          <input
+            id="messageInput"
+            type="text"
+            maxlength="2000"
+            placeholder="Write a message..."
+            autocomplete="off"
+            aria-label="Write a message"
+          />
+          <span class="composer-hint">Enter to send</span>
+          <button class="send-button" type="submit" aria-label="Send message">
+            ↑
+          </button>
+        </form>
+      </section>
+
+      <aside id="profilePanel" class="profile-panel glass-card hidden">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">YOUR ACCOUNT</p>
+            <h3>Edit profile</h3>
+          </div>
+          <button
+            id="closeProfileBtn"
+            class="icon-button"
+            aria-label="Close profile editor"
+          >
+            ×
+          </button>
+        </div>
+        <form id="profileForm" class="form-stack profile-form">
+          <div class="profile-avatar-preview">
+            <div id="profileAvatarPreview" class="avatar avatar-xl">?</div>
+            <span>YOUR PROFILE</span>
+          </div>
+          <label for="profileDisplayName">Display name</label>
+          <input id="profileDisplayName" type="text" maxlength="50" required />
+          <label for="profileUsername">Username</label>
+          <input id="profileUsername" type="text" maxlength="24" required />
+          <label for="profileBio">About you</label>
+          <textarea
+            id="profileBio"
+            rows="4"
+            maxlength="160"
+            placeholder="A few words about yourself..."
+          ></textarea>
+          <label for="profileAvatarUrl"
+            >Profile photo URL <span class="optional">(optional)</span></label
+          >
+          <input
+            id="profileAvatarUrl"
+            type="url"
+            placeholder="https://example.com/photo.jpg"
+          />
+          <small class="field-hint"
+            >Paste a public image link to use a profile photo.</small
+          >
+          <div id="profileMessage" class="message hidden" role="status"></div>
+          <button class="button button-primary" type="submit">
+            Save profile <span>→</span>
+          </button>
+        </form>
+        <div class="profile-panel-bottom">
+          Your profile is visible to signed-in Connect members.
+        </div>
+      </aside>
+    </main>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
