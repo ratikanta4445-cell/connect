@@ -6,13 +6,16 @@ A responsive starter website with only the requested core features:
 - Member profiles (display name, unique username, short bio, optional public photo URL)
 - Search for other members
 - Private one-to-one text chat with live message updates
+- Create groups that other members can join later
+- Discover the latest groups and join them later
 
-The app uses Supabase for authentication, the database, and realtime updates. The browser app does not include a service-role key. Row Level Security is enabled in `schema.sql` so users can read only messages they sent or received and can edit only their own profile.
+The app uses Supabase for authentication, the database, and realtime updates. The browser app does not include a service-role key. Row Level Security is enabled in `schema.sql` so users can read only messages they sent or received, join discoverable groups through a checked database function, and edit only their own profile.
 
 ## 1. Create the backend
 
 1. Create a project at [Supabase](https://supabase.com/).
 2. Open the project's **SQL Editor**, create a new query, paste the contents of `schema.sql`, and run it.
+   When applying later database changes, run the updated schema again; it refreshes PostgREST's schema cache.
 3. In Supabase, open **Project Settings → API** (or **Data API / API Keys**, depending on the dashboard layout) and copy the Project URL and anon/public key.
 4. Open `config.js` and replace the two placeholder values:
 
@@ -49,4 +52,5 @@ This is a static frontend and can be hosted on a static web host such as Netlify
 - Consider rate limits and spam controls for account creation and messaging.
 - Public profile discovery is enabled for signed-in users. Keep private information out of the profile fields.
 - `avatar_url` expects a publicly accessible image URL. It does not upload images; image upload/storage can be added later.
-- This starter does not include group chats, calls, public posts, or social feeds.
+- Group chats are discoverable to signed-in members in the **Latest groups** tab; members can create a group without inviting anyone and others can join later.
+- Calls, public posts, and social feeds are not included.

@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#101827" />
     <meta
       name="description"
-      content="Connect with people and have private conversations."
+      content="Connect with people in private chats, group conversations, and World Chat."
     />
     <title>Connect — Talk to people</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -128,10 +128,50 @@
             ⌄
           </button>
         </div>
-        <div class="sidebar-section-heading">
-          <span>PEOPLE</span><span class="tiny-label">FIND SOMEONE</span>
+        <div class="sidebar-section-heading world-chat-heading">
+          <span>WORLD CHAT</span><span class="tiny-label">PUBLIC</span>
         </div>
-        <div class="search-wrap">
+        <button
+          id="worldChatBtn"
+          class="person-row world-chat-row"
+          type="button"
+        >
+          <div class="avatar world-chat-avatar">◎</div>
+          <div class="person-copy">
+            <strong>World Chat</strong>
+            <span>All members can join</span>
+          </div>
+          <span class="person-arrow">›</span>
+        </button>
+        <div class="sidebar-section-heading my-chats-heading">
+          <span>CHATS</span>
+          <button
+            id="createGroupBtn"
+            class="text-button create-group-button"
+            type="button"
+          >
+            + Group
+          </button>
+        </div>
+        <div class="sidebar-tabs" role="group" aria-label="Conversation list">
+          <button
+            id="chatsTab"
+            class="sidebar-tab active"
+            type="button"
+            aria-pressed="true"
+          >
+            Chats
+          </button>
+          <button
+            id="latestGroupsTab"
+            class="sidebar-tab"
+            type="button"
+            aria-pressed="false"
+          >
+            Latest groups
+          </button>
+        </div>
+        <div id="peopleSearchWrap" class="search-wrap">
           <span class="search-icon">⌕</span
           ><input
             id="peopleSearch"
@@ -176,7 +216,8 @@
           <p class="eyebrow">YOUR SPACE TO CONNECT</p>
           <h2>Every good connection<br />begins with <span>hello.</span></h2>
           <p>
-            Find someone in the people list and start a private conversation.
+            Chat privately, start a group, or join World Chat to talk with
+            everyone.
           </p>
         </section>
         <section
@@ -199,6 +240,44 @@
           </button>
         </form>
       </section>
+
+      <aside id="groupPanel" class="group-panel glass-card hidden">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">START A CONVERSATION</p>
+            <h3>Create a group</h3>
+          </div>
+          <button
+            id="closeGroupBtn"
+            class="icon-button"
+            type="button"
+            aria-label="Close group creation"
+          >
+            ×
+          </button>
+        </div>
+        <form id="groupForm" class="form-stack group-form">
+          <label for="groupName">Group name</label>
+          <input
+            id="groupName"
+            type="text"
+            maxlength="60"
+            placeholder="e.g. Weekend plans"
+            required
+          />
+          <small class="field-hint">
+            Others can join later from the Latest groups tab.
+          </small>
+          <div id="groupMessage" class="message hidden" role="status"></div>
+          <button
+            id="createGroupSubmit"
+            class="button button-primary"
+            type="submit"
+          >
+            Create group <span>→</span>
+          </button>
+        </form>
+      </aside>
 
       <aside id="profilePanel" class="profile-panel glass-card hidden">
         <div class="panel-heading">

@@ -32,8 +32,19 @@ const els = {
   profileAvatarUrl: $("profileAvatarUrl"),
   profileAvatarPreview: $("profileAvatarPreview"),
   profileMessage: $("profileMessage"),
+  worldChatBtn: $("worldChatBtn"),
+  chatsTab: $("chatsTab"),
+  latestGroupsTab: $("latestGroupsTab"),
+  peopleSearchWrap: $("peopleSearchWrap"),
   peopleSearch: $("peopleSearch"),
   peopleList: $("peopleList"),
+  createGroupBtn: $("createGroupBtn"),
+  groupPanel: $("groupPanel"),
+  closeGroupBtn: $("closeGroupBtn"),
+  groupForm: $("groupForm"),
+  groupName: $("groupName"),
+  groupMessage: $("groupMessage"),
+  createGroupSubmit: $("createGroupSubmit"),
   signOutBtn: $("signOutBtn"),
   chatHeader: $("chatHeader"),
   welcomePanel: $("welcomePanel"),
@@ -47,7 +58,12 @@ let supabase;
 let session = null;
 let myProfile = null;
 let activePerson = null;
+let activeGroup = null;
+let activeWorldChat = false;
+let activeSidebarTab = "chats";
 let people = [];
+let groupChats = [];
+let latestGroups = [];
 let messageChannel = null;
 let authMode = "signin";
 let searchTimer = null;
@@ -228,6 +244,7 @@ async function enterApp() {
   els.chatView.classList.remove("hidden");
   renderMyProfile();
   await searchPeople("");
+  await loadGroupChats();
   startRealtime();
 }
 
@@ -290,9 +307,117 @@ async function searchPeople(query) {
   renderPeople(people);
 }
 
+async function loadGroupChats() {
+  const { data, error } = await supabase
+    .from("chat_group_members")
+    .select("chat_groups!inner(id, name, created_by, created_at)")
+    .eq("user_id", session.user.id);
+  if (error) {
+    showToast(error.message);
+    return;
+  }
+  groupChats = (data || [])
+    .map((membership) => membership.chat_groups)
+    .filter(Boolean)
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  renderPeople(people);
+}
+
+async function loadLatestGroups() {
+  const { data, error } = await supabase
+    .from("chat_groups")
+    .select("id, name, created_by, created_at")
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) {
+    showToast(error.message);
+    return;
+  }
+  latestGroups = data || [];
+  renderPeople(people);
+}
+
 function renderPeople(list) {
+  els.worldChatBtn.classList.toggle("active", activeWorldChat);
+  const showLatestGroups = activeSidebarTab === "latest";
+  els.chatsTab.classList.toggle("active", !showLatestGroups);
+  els.latestGroupsTab.classList.toggle("active", showLatestGroups);
+  els.chatsTab.setAttribute("aria-pressed", String(!showLatestGroups));
+  els.latestGroupsTab.setAttribute("aria-pressed", String(showLatestGroups));
+  els.peopleSearchWrap.classList.toggle("hidden", showLatestGroups);
   els.peopleList.innerHTML = "";
-  if (!list.length) {
+  if (showLatestGroups) {
+    if (!latestGroups.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty-list";
+      empty.textContent = "No groups yet. Create one so others can join.";
+      els.peopleList.appendChild(empty);
+      return;
+    }
+    latestGroups.forEach((group) => {
+      const row = document.createElement("div");
+      row.className = "person-row latest-group-row";
+      const avatar = document.createElement("div");
+      avatar.className = "avatar";
+      setAvatar(avatar, { display_name: group.name });
+      const copy = document.createElement("div");
+      copy.className = "person-copy";
+      const name = document.createElement("strong");
+      name.textContent = group.name;
+      const subtitle = document.createElement("span");
+      subtitle.textContent = `Created ${formatDay(group.created_at)}`;
+      const action = document.createElement("button");
+      action.type = "button";
+      const isMember = groupChats.some((item) => item.id === group.id);
+      action.className = "text-button join-group-button";
+      action.textContent = isMember ? "Open" : "Join";
+      action.addEventListener("click", () =>
+        isMember ? openGroupConversation(group) : joinGroup(group, action),
+      );
+      copy.append(name, subtitle);
+      row.append(avatar, copy, action);
+      els.peopleList.appendChild(row);
+    });
+    return;
+  }
+  if (groupChats.length) {
+    const heading = document.createElement("div");
+    heading.className = "list-subheading";
+    heading.textContent = "GROUP CHATS";
+    els.peopleList.appendChild(heading);
+    groupChats.forEach((group) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `person-row${activeGroup?.id === group.id ? " active" : ""}`;
+      const avatar = document.createElement("div");
+      avatar.className = "avatar";
+      setAvatar(avatar, { display_name: group.name });
+      const copy = document.createElement("div");
+      copy.className = "person-copy";
+      const name = document.createElement("strong");
+      name.textContent = group.name;
+      const subtitle = document.createElement("span");
+      subtitle.textContent = "Group conversation";
+      const arrow = document.createElement("span");
+      arrow.className = "person-arrow";
+      arrow.textContent = "›";
+      copy.append(name, subtitle);
+      button.append(avatar, copy, arrow);
+      button.addEventListener("click", () => openGroupConversation(group));
+      els.peopleList.appendChild(button);
+    });
+  }
+  if (list.length) {
+    const heading = document.createElement("div");
+    heading.className = "list-subheading";
+    heading.textContent = "PEOPLE";
+    els.peopleList.appendChild(heading);
+  } else if (groupChats.length && els.peopleSearch.value.trim()) {
+    const empty = document.createElement("div");
+    empty.className = "group-member-empty";
+    empty.textContent = "No members found.";
+    els.peopleList.appendChild(empty);
+  } else if (!groupChats.length) {
     const empty = document.createElement("div");
     empty.className = "empty-list";
     const icon = document.createElement("div");
@@ -304,12 +429,11 @@ function renderPeople(list) {
       : "No other members yet. Share Connect with someone to get started.";
     empty.append(icon, text);
     els.peopleList.appendChild(empty);
-    return;
   }
   list.forEach((person) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = `person-row${activePerson?.id === person.id ? " active" : ""}`;
+    button.className = `person-row${activePerson?.id === person.id && !activeGroup ? " active" : ""}`;
     const avatar = document.createElement("div");
     avatar.className = "avatar";
     setAvatar(avatar, person);
@@ -331,6 +455,9 @@ function renderPeople(list) {
 
 async function openConversation(person) {
   activePerson = person;
+  activeGroup = null;
+  activeWorldChat = false;
+  currentMessages = [];
   renderPeople(people);
   els.welcomePanel.classList.add("hidden");
   els.messagesArea.classList.remove("hidden");
@@ -354,8 +481,167 @@ async function openConversation(person) {
   els.messageInput.focus();
 }
 
+async function openGroupConversation(group) {
+  activeGroup = group;
+  activePerson = null;
+  activeWorldChat = false;
+  currentMessages = [];
+  renderPeople(people);
+  els.welcomePanel.classList.add("hidden");
+  els.messagesArea.classList.remove("hidden");
+  els.messageForm.classList.remove("hidden");
+  els.chatHeader.innerHTML = "";
+  const user = document.createElement("div");
+  user.className = "chat-user";
+  const avatar = document.createElement("div");
+  avatar.className = "avatar avatar-large";
+  setAvatar(avatar, { display_name: group.name });
+  const copy = document.createElement("div");
+  copy.className = "chat-user-copy";
+  const name = document.createElement("strong");
+  name.textContent = group.name;
+  const subtitle = document.createElement("span");
+  subtitle.textContent = "Group conversation";
+  copy.append(name, subtitle);
+  user.append(avatar, copy);
+  els.chatHeader.appendChild(user);
+  await loadMessages();
+  els.messageInput.focus();
+}
+
+async function joinGroup(group, button) {
+  button.disabled = true;
+  button.textContent = "Joining...";
+  try {
+    const { error } = await supabase.rpc("join_chat_group", {
+      p_group_id: group.id,
+    });
+    if (error) throw error;
+    await loadGroupChats();
+    if (!groupChats.some((item) => item.id === group.id)) {
+      throw new Error("You joined the group but it could not be loaded.");
+    }
+    await openGroupConversation(group);
+    showToast(`Joined ${group.name}.`);
+  } catch (error) {
+    showToast(error.message || "Could not join the group.");
+    button.disabled = false;
+    button.textContent = "Join";
+  }
+}
+
+async function openWorldChat() {
+  activeWorldChat = true;
+  activePerson = null;
+  activeGroup = null;
+  currentMessages = [];
+  renderPeople(people);
+  els.welcomePanel.classList.add("hidden");
+  els.messagesArea.classList.remove("hidden");
+  els.messageForm.classList.remove("hidden");
+  els.chatHeader.innerHTML = "";
+  const user = document.createElement("div");
+  user.className = "chat-user";
+  const avatar = document.createElement("div");
+  avatar.className = "avatar avatar-large world-chat-avatar";
+  avatar.textContent = "◎";
+  const copy = document.createElement("div");
+  copy.className = "chat-user-copy";
+  const name = document.createElement("strong");
+  name.textContent = "World Chat";
+  const subtitle = document.createElement("span");
+  subtitle.textContent = "Messages are visible to all signed-in members";
+  copy.append(name, subtitle);
+  user.append(avatar, copy);
+  els.chatHeader.appendChild(user);
+  await loadMessages();
+  els.messageInput.focus();
+}
+
 async function loadMessages() {
-  if (!activePerson) return;
+  if (!activePerson && !activeGroup && !activeWorldChat) return;
+  if (activeWorldChat) {
+    const { data, error } = await supabase
+      .from("world_messages")
+      .select("id, sender_id, content, created_at")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(300);
+    if (error) {
+      showToast(error.message);
+      return;
+    }
+    const messages = (data || []).reverse();
+    const senderIds = [
+      ...new Set(messages.map((message) => message.sender_id)),
+    ];
+    let senderNames = new Map();
+    if (senderIds.length) {
+      const { data: profiles, error: profileError } = await supabase
+        .from("profiles")
+        .select("id, display_name")
+        .in("id", senderIds);
+      if (profileError) {
+        showToast(profileError.message);
+        return;
+      }
+      if (!activeWorldChat) return;
+      senderNames = new Map(
+        (profiles || []).map((profile) => [profile.id, profile.display_name]),
+      );
+    }
+    if (!activeWorldChat) return;
+    currentMessages = messages.map((message) => ({
+      ...message,
+      sender_name:
+        message.sender_id === session.user.id
+          ? "You"
+          : senderNames.get(message.sender_id) || "Member",
+    }));
+    renderMessages();
+    return;
+  }
+  if (activeGroup) {
+    const groupId = activeGroup.id;
+    const { data, error } = await supabase
+      .from("chat_group_messages")
+      .select("id, group_id, sender_id, content, created_at")
+      .eq("group_id", groupId)
+      .order("created_at", { ascending: true })
+      .limit(300);
+    if (error) {
+      showToast(error.message);
+      return;
+    }
+    const senderIds = [
+      ...new Set((data || []).map((message) => message.sender_id)),
+    ];
+    let senderNames = new Map();
+    if (senderIds.length) {
+      const { data: profiles, error: profileError } = await supabase
+        .from("profiles")
+        .select("id, display_name")
+        .in("id", senderIds);
+      if (profileError) {
+        showToast(profileError.message);
+        return;
+      }
+      if (activeGroup?.id !== groupId) return;
+      senderNames = new Map(
+        (profiles || []).map((profile) => [profile.id, profile.display_name]),
+      );
+    }
+    if (activeGroup?.id !== groupId) return;
+    currentMessages = (data || []).map((message) => ({
+      ...message,
+      sender_name:
+        message.sender_id === session.user.id
+          ? "You"
+          : senderNames.get(message.sender_id) || "Member",
+    }));
+    renderMessages();
+    return;
+  }
   const me = session.user.id;
   const other = activePerson.id;
   const filter = `and(sender_id.eq.${me},receiver_id.eq.${other}),and(sender_id.eq.${other},receiver_id.eq.${me})`;
@@ -369,6 +655,7 @@ async function loadMessages() {
     showToast(error.message);
     return;
   }
+  if (activePerson?.id !== other || activeGroup) return;
   currentMessages = data || [];
   renderMessages();
 }
@@ -381,7 +668,11 @@ function renderMessages() {
     const strong = document.createElement("strong");
     strong.textContent = "Say hello 👋";
     const desc = document.createElement("span");
-    desc.textContent = `This is the beginning of your conversation with ${activePerson.display_name}.`;
+    desc.textContent = activeGroup
+      ? `This is the beginning of the ${activeGroup.name} group chat.`
+      : activeWorldChat
+        ? "Start the conversation. Everyone signed in can read and reply."
+        : `This is the beginning of your conversation with ${activePerson.display_name}.`;
     empty.append(strong, desc);
     els.messagesArea.appendChild(empty);
     return;
@@ -398,6 +689,12 @@ function renderMessages() {
     }
     const row = document.createElement("div");
     row.className = `message-row${message.sender_id === session.user.id ? " mine" : ""}`;
+    if (activeGroup || activeWorldChat) {
+      const author = document.createElement("span");
+      author.className = "message-author";
+      author.textContent = message.sender_name;
+      row.appendChild(author);
+    }
     const bubble = document.createElement("div");
     bubble.className = "message-bubble";
     bubble.textContent = message.content;
@@ -413,17 +710,47 @@ function renderMessages() {
 async function sendMessage(event) {
   event.preventDefault();
   const content = els.messageInput.value.trim();
-  if (!content || !activePerson) return;
+  const groupId = activeGroup?.id;
+  const recipientId = activePerson?.id;
+  const isWorldChat = activeWorldChat;
+  if (!content || (!isWorldChat && !groupId && !recipientId)) return;
   els.messageInput.value = "";
-  const { error } = await supabase.from("messages").insert({
-    sender_id: session.user.id,
-    receiver_id: activePerson.id,
-    content,
-  });
+  let request;
+  if (isWorldChat) {
+    request = supabase.from("world_messages").insert({
+      sender_id: session.user.id,
+      content,
+    });
+  } else if (groupId) {
+    request = supabase.from("chat_group_messages").insert({
+      group_id: groupId,
+      sender_id: session.user.id,
+      content,
+    });
+  } else {
+    request = supabase.from("messages").insert({
+      sender_id: session.user.id,
+      receiver_id: recipientId,
+      content,
+    });
+  }
+  const { error } = await request;
   if (error) {
-    els.messageInput.value = content;
+    if (
+      (isWorldChat && activeWorldChat) ||
+      (groupId && activeGroup?.id === groupId) ||
+      (recipientId && activePerson?.id === recipientId)
+    ) {
+      els.messageInput.value = content;
+    }
     showToast(error.message);
-  } else await loadMessages();
+  } else if (
+    (isWorldChat && activeWorldChat) ||
+    (groupId && activeGroup?.id === groupId) ||
+    (recipientId && activePerson?.id === recipientId)
+  ) {
+    await loadMessages();
+  }
 }
 
 function startRealtime() {
@@ -445,10 +772,78 @@ function startRealtime() {
           loadMessages();
       },
     )
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "chat_group_messages" },
+      (payload) => {
+        if (activeGroup?.id === payload.new.group_id) loadMessages();
+      },
+    )
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "world_messages" },
+      () => {
+        if (activeWorldChat) loadMessages();
+      },
+    )
+    .on(
+      "postgres_changes",
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "chat_group_members",
+        filter: `user_id=eq.${session.user.id}`,
+      },
+      () => loadGroupChats(),
+    )
     .subscribe();
 }
 
+function openGroupPanel() {
+  closeProfilePanel();
+  clearMessage(els.groupMessage);
+  els.groupForm.reset();
+  els.groupPanel.classList.remove("hidden");
+  els.groupName.focus();
+}
+
+function closeGroupPanel() {
+  els.groupPanel.classList.add("hidden");
+}
+
+async function createGroup(event) {
+  event.preventDefault();
+  clearMessage(els.groupMessage);
+  const name = els.groupName.value.trim();
+  if (name.length < 2 || name.length > 60) {
+    showMessage(els.groupMessage, "Group name must be 2–60 characters.", true);
+    return;
+  }
+  els.createGroupSubmit.disabled = true;
+  try {
+    const { data: groupId, error } = await supabase.rpc("create_chat_group", {
+      p_name: name,
+    });
+    if (error) throw error;
+    await loadGroupChats();
+    const group = groupChats.find((item) => item.id === groupId);
+    if (!group) throw new Error("Group was created but could not be loaded.");
+    closeGroupPanel();
+    await openGroupConversation(group);
+    showToast("Group created.");
+  } catch (error) {
+    showMessage(
+      els.groupMessage,
+      error.message || "Could not create the group.",
+      true,
+    );
+  } finally {
+    els.createGroupSubmit.disabled = false;
+  }
+}
+
 function openProfilePanel() {
+  closeGroupPanel();
   clearMessage(els.profileMessage);
   els.profilePanel.classList.remove("hidden");
 }
@@ -522,13 +917,19 @@ async function signOut() {
   session = null;
   myProfile = null;
   activePerson = null;
+  activeGroup = null;
+  activeWorldChat = false;
+  activeSidebarTab = "chats";
   people = [];
+  groupChats = [];
+  latestGroups = [];
   currentMessages = [];
   els.chatView.classList.add("hidden");
   els.authView.classList.remove("hidden");
   els.authForm.reset();
   setAuthMode("signin");
   closeProfilePanel();
+  closeGroupPanel();
 }
 
 function init() {
@@ -563,6 +964,18 @@ function init() {
   els.profileChevron.addEventListener("click", openProfilePanel);
   els.closeProfileBtn.addEventListener("click", closeProfilePanel);
   els.profileForm.addEventListener("submit", saveProfile);
+  els.worldChatBtn.addEventListener("click", openWorldChat);
+  els.chatsTab.addEventListener("click", () => {
+    activeSidebarTab = "chats";
+    renderPeople(people);
+  });
+  els.latestGroupsTab.addEventListener("click", async () => {
+    activeSidebarTab = "latest";
+    await loadLatestGroups();
+  });
+  els.createGroupBtn.addEventListener("click", openGroupPanel);
+  els.closeGroupBtn.addEventListener("click", closeGroupPanel);
+  els.groupForm.addEventListener("submit", createGroup);
   els.signOutBtn.addEventListener("click", signOut);
   els.messageForm.addEventListener("submit", sendMessage);
   els.peopleSearch.addEventListener("input", () => {
