@@ -66,6 +66,7 @@ let supabase;
 let session = null;
 let myProfile = null;
 let activePerson = null;
+let activeConversationId = null;
 let activeGroup = null;
 let activeWorldChat = false;
 let activeSidebarTab = "chats";
@@ -490,13 +491,14 @@ function renderPeople(list) {
 async function openConversation(person) {
   closeMobileSidebar();
   activePerson = person;
+  activeConversationId = null;
   activeGroup = null;
   activeWorldChat = false;
   currentMessages = [];
   renderPeople(people);
   els.welcomePanel.classList.add("hidden");
   els.messagesArea.classList.remove("hidden");
-  els.messageForm.classList.remove("hidden");
+  els.messageForm.classList.add("hidden");
   els.chatHeader.innerHTML = "";
   const user = document.createElement("div");
   user.className = "chat-user";
@@ -512,6 +514,27 @@ async function openConversation(person) {
   copy.append(name, handle);
   user.append(avatar, copy);
   els.chatHeader.appendChild(user);
+  const { data: conversationId, error } = await supabase.rpc(
+    "get_or_create_private_conversation",
+    { p_other_user_id: person.id },
+  );
+  if (error) {
+    showToast(error.message || "Could not open this conversation.");
+    if (activePerson?.id === person.id) {
+      activePerson = null;
+      renderPeople(people);
+      els.messagesArea.classList.add("hidden");
+      els.welcomePanel.classList.remove("hidden");
+    }
+    return;
+  }
+  if (!conversationId) {
+    showToast("Could not create a private conversation.");
+    return;
+  }
+  if (activePerson?.id !== person.id || activeGroup || activeWorldChat) return;
+  activeConversationId = conversationId;
+  els.messageForm.classList.remove("hidden");
   await loadMessages();
   els.messageInput.focus();
 }
@@ -524,6 +547,7 @@ async function openGroupConversation(group) {
   }
   closeMobileSidebar();
   activeGroup = group;
+  activeConversationId = null;
   activePerson = null;
   activeWorldChat = false;
   currentMessages = [];
@@ -580,6 +604,7 @@ async function openWorldChat() {
   closeMobileSidebar();
   activeWorldChat = true;
   activePerson = null;
+  activeConversationId = null;
   activeGroup = null;
   currentMessages = [];
   renderPeople(people);
@@ -689,20 +714,25 @@ async function loadMessages() {
     renderMessages();
     return;
   }
-  const me = session.user.id;
   const other = activePerson.id;
-  const filter = `and(sender_id.eq.${me},receiver_id.eq.${other}),and(sender_id.eq.${other},receiver_id.eq.${me})`;
+  const conversationId = activeConversationId;
+  if (!conversationId) return;
   const { data, error } = await supabase
     .from("messages")
-    .select("id, sender_id, receiver_id, content, created_at")
-    .or(filter)
+    .select("id, conversation_id, sender_id, receiver_id, content, created_at")
+    .eq("conversation_id", conversationId)
     .order("created_at", { ascending: true })
     .limit(300);
   if (error) {
     showToast(error.message);
     return;
   }
-  if (activePerson?.id !== other || activeGroup) return;
+  if (
+    activePerson?.id !== other ||
+    activeConversationId !== conversationId ||
+    activeGroup
+  )
+    return;
   currentMessages = data || [];
   renderMessages();
 }
@@ -770,7 +800,12 @@ async function sendMessage(event) {
   const groupId = activeGroup?.id;
   const recipientId = activePerson?.id;
   const isWorldChat = activeWorldChat;
-  if (!content || (!isWorldChat && !groupId && !recipientId)) return;
+  if (!content) return;
+  if (!isWorldChat && !groupId && !activeConversationId) {
+    showToast("Wait for the private conversation to finish opening.");
+    return;
+  }
+  if (!isWorldChat && !groupId && !recipientId) return;
   els.messageInput.value = "";
   let request;
   if (isWorldChat) {
@@ -786,6 +821,7 @@ async function sendMessage(event) {
     });
   } else {
     request = supabase.from("messages").insert({
+      conversation_id: activeConversationId,
       sender_id: session.user.id,
       receiver_id: recipientId,
       content,
@@ -888,15 +924,7 @@ function startRealtime() {
       "postgres_changes",
       { event: "INSERT", schema: "public", table: "messages" },
       (payload) => {
-        const row = payload.new;
-        if (
-          activePerson &&
-          ((row.sender_id === session.user.id &&
-            row.receiver_id === activePerson.id) ||
-            (row.sender_id === activePerson.id &&
-              row.receiver_id === session.user.id))
-        )
-          loadMessages();
+        if (activeConversationId === payload.new.conversation_id) loadMessages();
       },
     )
     .on(
@@ -1103,6 +1131,7 @@ async function signOut() {
   session = null;
   myProfile = null;
   activePerson = null;
+  activeConversationId = null;
   activeGroup = null;
   activeWorldChat = false;
   activeSidebarTab = "chats";

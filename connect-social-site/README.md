@@ -5,11 +5,11 @@ A responsive starter website with only the requested core features:
 - Email/password registration and login
 - Member profiles (display name, unique username, short bio, optional public photo URL)
 - Search for other members
-- Private one-to-one text chat with live message updates
+- Private one-to-one conversations with shared conversation IDs and live message updates
 - Create groups that other members can join later
 - Discover the latest groups and join them later
 
-The app uses Supabase for authentication, the database, and realtime updates. The browser app does not include a service-role key. Row Level Security is enabled in `schema.sql` so users can read only messages they sent or received, join discoverable groups through a checked database function, and edit only their own profile.
+The app uses Supabase for authentication, the database, and realtime updates. The browser app does not include a service-role key. Any signed-in member can start a private conversation with another member; Row Level Security limits each member to messages they sent or received. Group joins are validated by a database function, and members can edit only their own profile.
 
 ## 1. Create the backend
 

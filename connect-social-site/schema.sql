@@ -74,14 +74,58 @@ begin
 end;
 $$;
 
+create table if not exists public.conversations (
+  id uuid primary key default gen_random_uuid(),
+  user_one_id uuid not null references auth.users(id) on delete cascade,
+  user_two_id uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  constraint conversations_distinct_users check (user_one_id <> user_two_id),
+  constraint conversations_canonical_users check (user_one_id::text < user_two_id::text),
+  constraint conversations_user_pair_unique unique (user_one_id, user_two_id)
+);
+
+-- Upgrade a pre-existing conversations table that may only have an ID column.
+alter table public.conversations
+  add column if not exists user_one_id uuid references auth.users(id) on delete cascade,
+  add column if not exists user_two_id uuid references auth.users(id) on delete cascade,
+  add column if not exists created_at timestamptz not null default now();
+
+create unique index if not exists conversations_user_pair_idx
+  on public.conversations (user_one_id, user_two_id)
+  where user_one_id is not null and user_two_id is not null;
+
 create table if not exists public.messages (
   id bigint generated always as identity primary key,
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
   sender_id uuid not null references auth.users(id) on delete cascade,
   receiver_id uuid not null references auth.users(id) on delete cascade,
   content text not null check (char_length(content) between 1 and 2000),
   created_at timestamptz not null default now(),
   constraint messages_no_self_chat check (sender_id <> receiver_id)
 );
+
+alter table public.messages
+  add column if not exists conversation_id uuid
+  references public.conversations(id) on delete cascade;
+
+insert into public.conversations (user_one_id, user_two_id)
+select distinct
+  case when sender_id::text < receiver_id::text then sender_id else receiver_id end,
+  case when sender_id::text < receiver_id::text then receiver_id else sender_id end
+from public.messages
+on conflict (user_one_id, user_two_id)
+  where user_one_id is not null and user_two_id is not null
+do nothing;
+
+update public.messages m
+set conversation_id = c.id
+from public.conversations c
+where m.conversation_id is null
+  and c.user_one_id = case when m.sender_id::text < m.receiver_id::text then m.sender_id else m.receiver_id end
+  and c.user_two_id = case when m.sender_id::text < m.receiver_id::text then m.receiver_id else m.sender_id end;
+
+alter table public.messages
+  alter column conversation_id set not null;
 
 create table if not exists public.chat_groups (
   id uuid primary key default gen_random_uuid(),
@@ -116,11 +160,13 @@ create index if not exists profiles_username_search_idx on public.profiles (lowe
 create index if not exists profiles_display_name_search_idx on public.profiles (lower(display_name));
 create index if not exists messages_sender_receiver_created_idx on public.messages (sender_id, receiver_id, created_at);
 create index if not exists messages_receiver_sender_created_idx on public.messages (receiver_id, sender_id, created_at);
+create index if not exists messages_conversation_created_idx on public.messages (conversation_id, created_at);
 create index if not exists chat_group_members_user_idx on public.chat_group_members (user_id, group_id);
 create index if not exists chat_group_messages_group_created_idx on public.chat_group_messages (group_id, created_at);
 create index if not exists world_messages_created_idx on public.world_messages (created_at);
 
 alter table public.profiles enable row level security;
+alter table public.conversations enable row level security;
 alter table public.messages enable row level security;
 alter table public.chat_groups enable row level security;
 alter table public.chat_group_members enable row level security;
@@ -147,6 +193,60 @@ create policy "Users can update their own profile"
   using (auth.uid() = id)
   with check (auth.uid() = id);
 
+create or replace function public.get_or_create_private_conversation(p_other_user_id uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := auth.uid();
+  first_user_id uuid;
+  second_user_id uuid;
+  conversation_uuid uuid;
+begin
+  if current_user_id is null then
+    raise exception 'You must be signed in to start a conversation.';
+  end if;
+  if p_other_user_id is null or p_other_user_id = current_user_id then
+    raise exception 'Choose another member to start a conversation.';
+  end if;
+  if not exists (select 1 from public.profiles where id = p_other_user_id) then
+    raise exception 'This member could not be found.';
+  end if;
+
+  if current_user_id::text < p_other_user_id::text then
+    first_user_id := current_user_id;
+    second_user_id := p_other_user_id;
+  else
+    first_user_id := p_other_user_id;
+    second_user_id := current_user_id;
+  end if;
+
+  insert into public.conversations (user_one_id, user_two_id)
+  values (first_user_id, second_user_id)
+  on conflict (user_one_id, user_two_id)
+    where user_one_id is not null and user_two_id is not null
+  do nothing;
+
+  select id into conversation_uuid
+  from public.conversations
+  where user_one_id = first_user_id
+    and user_two_id = second_user_id;
+
+  return conversation_uuid;
+end;
+$$;
+
+revoke all on function public.get_or_create_private_conversation(uuid) from public;
+grant execute on function public.get_or_create_private_conversation(uuid) to authenticated;
+
+drop policy if exists "Members can read their conversations" on public.conversations;
+create policy "Members can read their conversations"
+  on public.conversations for select
+  to authenticated
+  using (auth.uid() = user_one_id or auth.uid() = user_two_id);
+
 -- A member can read only messages they sent or received.
 drop policy if exists "Users can read their own messages" on public.messages;
 create policy "Users can read their own messages"
@@ -154,15 +254,25 @@ create policy "Users can read their own messages"
   to authenticated
   using (auth.uid() = sender_id or auth.uid() = receiver_id);
 
--- A member can send a message only as themselves, to another existing account.
+-- Any signed-in member can start a private conversation with another member.
 drop policy if exists "Users can send messages as themselves" on public.messages;
-create policy "Users can send messages as themselves"
+drop policy if exists "Authenticated members can send private messages" on public.messages;
+create policy "Authenticated members can send private messages"
   on public.messages for insert
   to authenticated
   with check (
     auth.uid() = sender_id
     and auth.uid() <> receiver_id
     and exists (select 1 from public.profiles p where p.id = receiver_id)
+    and exists (
+      select 1
+      from public.conversations c
+      where c.id = conversation_id
+        and (
+          (c.user_one_id = sender_id and c.user_two_id = receiver_id)
+          or (c.user_one_id = receiver_id and c.user_two_id = sender_id)
+        )
+    )
   );
 
 create or replace function public.is_chat_group_member(p_group_id uuid)
@@ -277,6 +387,8 @@ create policy "Members can send group messages as themselves"
   );
 
 grant select on public.chat_groups, public.chat_group_members to authenticated;
+grant select on public.conversations to authenticated;
+grant select, insert on public.messages to authenticated;
 grant select, insert on public.chat_group_messages to authenticated;
 
 -- World chat is visible to signed-in members, who may post only as themselves.
