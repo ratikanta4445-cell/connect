@@ -982,6 +982,36 @@ button {
   }
 }
 @media (max-width: 600px) {
+  .sidebar .brand .brand-mark {
+    display: none;
+  }
+  .sidebar .brand > span:last-child {
+    margin-left: 43px;
+  }
+  .sidebar .my-profile {
+    position: absolute;
+    z-index: 2;
+    top: 16px;
+    left: 16px;
+    width: 33px;
+    height: 33px;
+    min-width: 33px;
+    padding: 0;
+    border: 0;
+    border-radius: 11px;
+    background: transparent;
+    cursor: pointer;
+  }
+  .sidebar .my-profile .avatar-large {
+    width: 33px;
+    height: 33px;
+    border-radius: 11px;
+    font-size: 12px;
+  }
+  .sidebar .my-profile-copy,
+  .sidebar .my-profile .chevron-button {
+    display: none;
+  }
   .app-shell {
     display: flex;
     flex-direction: column;

@@ -22,6 +22,7 @@ const els = {
   myAvatar: $("myAvatar"),
   myDisplayName: $("myDisplayName"),
   myUsername: $("myUsername"),
+  myProfileCard: $("myProfileCard"),
   editProfileBtn: $("editProfileBtn"),
   profileChevron: $("profileChevron"),
   profilePanel: $("profilePanel"),
@@ -988,6 +989,13 @@ function init() {
   els.profileChevron.addEventListener("click", openProfilePanel);
   els.closeProfileBtn.addEventListener("click", closeProfilePanel);
   els.profileForm.addEventListener("submit", saveProfile);
+  els.myProfileCard.addEventListener("click", openProfilePanel);
+  els.myProfileCard.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openProfilePanel();
+    }
+  });
   els.mobileMenuBtn.addEventListener("click", openMobileSidebar);
   els.closeMobileSidebarBtn.addEventListener("click", closeMobileSidebar);
   els.mobileSidebarBackdrop.addEventListener("click", closeMobileSidebar);
