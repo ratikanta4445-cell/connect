@@ -230,6 +230,14 @@ begin
   ) then
     raise exception 'This group no longer exists.';
   end if;
+  if not exists (
+    select 1
+    from public.chat_groups
+    where id = p_group_id
+      and created_at >= now() - interval '24 hours'
+  ) then
+    raise exception 'This group expired after 24 hours.';
+  end if;
 
   insert into public.chat_group_members (group_id, user_id)
   values (p_group_id, auth.uid())

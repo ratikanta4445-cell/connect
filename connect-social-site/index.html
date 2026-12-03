@@ -107,12 +107,17 @@
           </div>
           <div class="sidebar-top-actions">
             <button
-              id="editProfileBtn"
-              class="icon-button profile-edit-shortcut"
-              title="Edit profile"
-              aria-label="Edit profile"
+              id="signOutBtn"
+              class="signout-header-button"
+              type="button"
+              title="Sign out"
+              aria-label="Sign out"
             >
-              ✎
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M10 17l5-5-5-5" />
+                <path d="M15 12H3" />
+                <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
+              </svg>
             </button>
             <button
               id="closeMobileSidebarBtn"
@@ -124,26 +129,28 @@
             </button>
           </div>
         </div>
-        <div
-          class="my-profile"
-          id="myProfileCard"
-          role="button"
-          tabindex="0"
-          aria-label="Edit profile"
-        >
-          <div class="avatar avatar-large" id="myAvatar">?</div>
-          <div class="my-profile-copy">
-            <strong id="myDisplayName">Your name</strong
-            ><span id="myUsername">@username</span>
-          </div>
-          <button
-            id="profileChevron"
-            class="chevron-button"
+        <section class="profile-section" aria-label="Your profile">
+          <div
+            class="my-profile"
+            id="myProfileCard"
+            role="button"
+            tabindex="0"
             aria-label="Edit profile"
           >
-            ⌄
-          </button>
-        </div>
+            <div class="avatar avatar-large" id="myAvatar">?</div>
+            <div class="my-profile-copy">
+              <strong id="myDisplayName">Your name</strong
+              ><span id="myUsername">@username</span>
+            </div>
+            <button
+              id="profileChevron"
+              class="chevron-button"
+              aria-label="Edit profile"
+            >
+              ⌄
+            </button>
+          </div>
+        </section>
         <div class="sidebar-section-heading world-chat-heading">
           <span>WORLD CHAT</span><span class="tiny-label">PUBLIC</span>
         </div>
@@ -202,21 +209,23 @@
             <span>Search for people to start a conversation.</span>
           </div>
         </div>
-        <div class="sidebar-footer">
-          <span class="online-dot"></span><span>You're signed in</span
-          ><button id="signOutBtn" class="text-button signout-button">
-            Sign out
-          </button>
-        </div>
+        <section class="online-section" aria-label="Online users">
+          <div class="online-heading">
+            <span><span class="online-dot"></span> ONLINE</span>
+            <span id="onlineCount" class="online-count">0</span>
+          </div>
+          <div id="onlineList" class="online-list">
+            <span class="online-empty">No users online</span>
+          </div>
+        </section>
       </aside>
 
       <section class="conversation-panel glass-card">
         <header id="chatHeader" class="chat-header">
           <div class="header-placeholder">
-            <div class="header-symbol">✳</div>
+            <div class="header-avatar"></div>
             <div>
-              <strong>Your conversations</strong
-              ><span>Choose someone to say hello.</span>
+              <strong>Your conversations</strong>
             </div>
           </div>
         </header>
@@ -311,8 +320,22 @@
         </div>
         <form id="profileForm" class="form-stack profile-form">
           <div class="profile-avatar-preview">
-            <div id="profileAvatarPreview" class="avatar avatar-xl">?</div>
-            <span>YOUR PROFILE</span>
+            <button
+              id="profilePhotoButton"
+              class="profile-photo-button"
+              type="button"
+              aria-label="Add or update profile photo"
+            >
+              <div id="profileAvatarPreview" class="avatar avatar-xl">?</div>
+              <span>ADD / UPDATE PHOTO</span>
+            </button>
+            <button
+              id="removeProfilePhotoBtn"
+              class="text-button profile-photo-remove hidden"
+              type="button"
+            >
+              Remove photo
+            </button>
           </div>
           <label for="profileDisplayName">Display name</label>
           <input id="profileDisplayName" type="text" maxlength="50" required />
@@ -325,16 +348,14 @@
             maxlength="160"
             placeholder="A few words about yourself..."
           ></textarea>
-          <label for="profileAvatarUrl"
-            >Profile photo URL <span class="optional">(optional)</span></label
-          >
           <input
-            id="profileAvatarUrl"
-            type="url"
-            placeholder="https://example.com/photo.jpg"
+            id="profileAvatarFile"
+            class="hidden"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
           />
           <small class="field-hint"
-            >Paste a public image link to use a profile photo.</small
+            >Choose a JPG, PNG, WebP, or GIF image (up to 5 MB).</small
           >
           <div id="profileMessage" class="message hidden" role="status"></div>
           <button class="button button-primary" type="submit">

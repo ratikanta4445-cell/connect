@@ -23,7 +23,6 @@ const els = {
   myDisplayName: $("myDisplayName"),
   myUsername: $("myUsername"),
   myProfileCard: $("myProfileCard"),
-  editProfileBtn: $("editProfileBtn"),
   profileChevron: $("profileChevron"),
   profilePanel: $("profilePanel"),
   closeProfileBtn: $("closeProfileBtn"),
@@ -34,8 +33,10 @@ const els = {
   profileDisplayName: $("profileDisplayName"),
   profileUsername: $("profileUsername"),
   profileBio: $("profileBio"),
-  profileAvatarUrl: $("profileAvatarUrl"),
+  profileAvatarFile: $("profileAvatarFile"),
   profileAvatarPreview: $("profileAvatarPreview"),
+  profilePhotoButton: $("profilePhotoButton"),
+  removeProfilePhotoBtn: $("removeProfilePhotoBtn"),
   profileMessage: $("profileMessage"),
   worldChatBtn: $("worldChatBtn"),
   chatsTab: $("chatsTab"),
@@ -43,6 +44,8 @@ const els = {
   peopleSearchWrap: $("peopleSearchWrap"),
   peopleSearch: $("peopleSearch"),
   peopleList: $("peopleList"),
+  onlineCount: $("onlineCount"),
+  onlineList: $("onlineList"),
   createGroupBtn: $("createGroupBtn"),
   groupPanel: $("groupPanel"),
   closeGroupBtn: $("closeGroupBtn"),
@@ -73,6 +76,12 @@ let messageChannel = null;
 let authMode = "signin";
 let searchTimer = null;
 let toastTimer = null;
+let selectedProfileAvatar = null;
+let profileAvatarPreviewUrl = null;
+let removeProfileAvatar = false;
+let presenceChannel = null;
+let onlineUsers = [];
+const GROUP_LIFETIME_MS = 24 * 60 * 60 * 1000;
 let currentMessages = [];
 
 function showMessage(element, text, isError = false) {
@@ -121,6 +130,18 @@ function setAvatar(element, person, large = false) {
 }
 function validUsername(value) {
   return /^[a-zA-Z0-9_]{3,24}$/.test(value);
+}
+function isGroupWithin24Hours(group) {
+  if (!group?.created_at) return false;
+  const expiresAt = new Date(group.created_at).getTime() + GROUP_LIFETIME_MS;
+  return Number.isFinite(expiresAt) && expiresAt > Date.now();
+}
+function formatGroupExpiry(createdAt) {
+  const expiresAt = new Date(createdAt).getTime() + GROUP_LIFETIME_MS;
+  const remainingMs = expiresAt - Date.now();
+  if (remainingMs <= 0) return "Expired";
+  const hours = Math.ceil(remainingMs / (60 * 60 * 1000));
+  return `Expires in ${hours}h`;
 }
 function formatTime(value) {
   return new Intl.DateTimeFormat(undefined, {
@@ -252,6 +273,7 @@ async function enterApp() {
   await searchPeople("");
   await loadGroupChats();
   startRealtime();
+  startPresence();
 }
 
 function renderMyProfile() {
@@ -261,8 +283,11 @@ function renderMyProfile() {
   els.profileDisplayName.value = myProfile.display_name || "";
   els.profileUsername.value = myProfile.username || "";
   els.profileBio.value = myProfile.bio || "";
-  els.profileAvatarUrl.value = myProfile.avatar_url || "";
+  els.profileAvatarFile.value = "";
+  selectedProfileAvatar = null;
+  removeProfileAvatar = false;
   setAvatar(els.profileAvatarPreview, myProfile);
+  els.removeProfilePhotoBtn.classList.toggle("hidden", !myProfile?.avatar_url);
 }
 
 async function searchPeople(query) {
@@ -325,21 +350,24 @@ async function loadGroupChats() {
   groupChats = (data || [])
     .map((membership) => membership.chat_groups)
     .filter(Boolean)
+    .filter(isGroupWithin24Hours)
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   renderPeople(people);
 }
 
 async function loadLatestGroups() {
+  const cutoff = new Date(Date.now() - GROUP_LIFETIME_MS).toISOString();
   const { data, error } = await supabase
     .from("chat_groups")
     .select("id, name, created_by, created_at")
+    .gte("created_at", cutoff)
     .order("created_at", { ascending: false })
     .limit(50);
   if (error) {
     showToast(error.message);
     return;
   }
-  latestGroups = data || [];
+  latestGroups = (data || []).filter(isGroupWithin24Hours);
   renderPeople(people);
 }
 
@@ -356,7 +384,7 @@ function renderPeople(list) {
     if (!latestGroups.length) {
       const empty = document.createElement("div");
       empty.className = "empty-list";
-      empty.textContent = "No groups yet. Create one so others can join.";
+      empty.textContent = "No active groups. Groups expire after 24 hours.";
       els.peopleList.appendChild(empty);
       return;
     }
@@ -371,7 +399,7 @@ function renderPeople(list) {
       const name = document.createElement("strong");
       name.textContent = group.name;
       const subtitle = document.createElement("span");
-      subtitle.textContent = `Created ${formatDay(group.created_at)}`;
+      subtitle.textContent = formatGroupExpiry(group.created_at);
       const action = document.createElement("button");
       action.type = "button";
       const isMember = groupChats.some((item) => item.id === group.id);
@@ -489,6 +517,11 @@ async function openConversation(person) {
 }
 
 async function openGroupConversation(group) {
+  if (!isGroupWithin24Hours(group)) {
+    showToast("This group expired 24 hours after it was created.");
+    await loadLatestGroups();
+    return;
+  }
   closeMobileSidebar();
   activeGroup = group;
   activePerson = null;
@@ -518,6 +551,11 @@ async function openGroupConversation(group) {
 }
 
 async function joinGroup(group, button) {
+  if (!isGroupWithin24Hours(group)) {
+    showToast("This group expired 24 hours after it was created.");
+    await loadLatestGroups();
+    return;
+  }
   button.disabled = true;
   button.textContent = "Joining...";
   try {
@@ -719,6 +757,16 @@ function renderMessages() {
 async function sendMessage(event) {
   event.preventDefault();
   const content = els.messageInput.value.trim();
+  if (activeGroup && !isGroupWithin24Hours(activeGroup)) {
+    showToast("This group expired 24 hours after it was created.");
+    activeGroup = null;
+    els.messageForm.classList.add("hidden");
+    els.messagesArea.classList.add("hidden");
+    els.welcomePanel.classList.remove("hidden");
+    await loadLatestGroups();
+    await loadGroupChats();
+    return;
+  }
   const groupId = activeGroup?.id;
   const recipientId = activePerson?.id;
   const isWorldChat = activeWorldChat;
@@ -760,6 +808,76 @@ async function sendMessage(event) {
   ) {
     await loadMessages();
   }
+}
+
+function renderOnlineUsers() {
+  const users = new Map();
+  onlineUsers.forEach((user) => {
+    if (user?.user_id) users.set(user.user_id, user);
+  });
+  const list = Array.from(users.values()).sort((a, b) =>
+    (a.display_name || "").localeCompare(b.display_name || ""),
+  );
+  els.onlineCount.textContent = String(list.length);
+  els.onlineList.innerHTML = "";
+  if (!list.length) {
+    const empty = document.createElement("span");
+    empty.className = "online-empty";
+    empty.textContent = "No users online";
+    els.onlineList.appendChild(empty);
+    return;
+  }
+  list.forEach((user) => {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "online-user";
+    const avatar = document.createElement("div");
+    avatar.className = "avatar online-avatar";
+    setAvatar(avatar, user);
+    const copy = document.createElement("span");
+    copy.className = "online-user-copy";
+    const name = document.createElement("strong");
+    name.textContent = user.display_name || user.username || "Member";
+    const handle = document.createElement("span");
+    handle.textContent = `@${user.username || "member"}`;
+    copy.append(name, handle);
+    const dot = document.createElement("span");
+    dot.className = "online-dot";
+    row.append(avatar, copy, dot);
+    row.addEventListener("click", () => {
+      const person = people.find((item) => item.id === user.user_id);
+      if (person) openConversation(person);
+    });
+    els.onlineList.appendChild(row);
+  });
+}
+
+function startPresence() {
+  if (presenceChannel) supabase.removeChannel(presenceChannel);
+  presenceChannel = supabase.channel("connect-online-users");
+  presenceChannel
+    .on("presence", { event: "sync" }, () => {
+      const state = presenceChannel.presenceState();
+      onlineUsers = Object.values(state).flat();
+      renderOnlineUsers();
+    })
+    .on("presence", { event: "join" }, () => {
+      onlineUsers = Object.values(presenceChannel.presenceState()).flat();
+      renderOnlineUsers();
+    })
+    .on("presence", { event: "leave" }, () => {
+      onlineUsers = Object.values(presenceChannel.presenceState()).flat();
+      renderOnlineUsers();
+    })
+    .subscribe(async (status) => {
+      if (status !== "SUBSCRIBED") return;
+      await presenceChannel.track({
+        user_id: session.user.id,
+        display_name: myProfile?.display_name || "",
+        username: myProfile?.username || "",
+        avatar_url: myProfile?.avatar_url || null,
+      });
+    });
 }
 
 function startRealtime() {
@@ -856,6 +974,10 @@ function openProfilePanel() {
   closeMobileSidebar();
   closeGroupPanel();
   clearMessage(els.profileMessage);
+  els.profileAvatarFile.value = "";
+  selectedProfileAvatar = null;
+  removeProfileAvatar = false;
+  els.removeProfilePhotoBtn.classList.toggle("hidden", !myProfile?.avatar_url);
   els.profilePanel.classList.remove("hidden");
 }
 function closeProfilePanel() {
@@ -880,7 +1002,7 @@ async function saveProfile(event) {
   const display_name = els.profileDisplayName.value.trim();
   const username = els.profileUsername.value.trim().toLowerCase();
   const bio = els.profileBio.value.trim();
-  const avatar_url = els.profileAvatarUrl.value.trim() || null;
+  let avatar_url = removeProfileAvatar ? null : myProfile?.avatar_url || null;
   if (display_name.length < 2)
     return showMessage(
       els.profileMessage,
@@ -893,14 +1015,43 @@ async function saveProfile(event) {
       "Username must be 3–24 characters: letters, numbers, or underscores.",
       true,
     );
-  if (avatar_url) {
-    try {
-      const parsed = new URL(avatar_url);
-      if (!["http:", "https:"].includes(parsed.protocol)) throw new Error();
-    } catch {
+  if (selectedProfileAvatar) {
+    if (!selectedProfileAvatar.type.startsWith("image/"))
       return showMessage(
         els.profileMessage,
-        "Please enter a valid image URL beginning with https://",
+        "Please choose a valid image file.",
+        true,
+      );
+    if (selectedProfileAvatar.size > 5 * 1024 * 1024)
+      return showMessage(
+        els.profileMessage,
+        "Profile photo must be 5 MB or smaller.",
+        true,
+      );
+    try {
+      const extension = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+        "image/gif": "gif",
+      }[selectedProfileAvatar.type];
+      if (!extension) throw new Error("Unsupported image type.");
+      const path = `${session.user.id}/avatar.${extension}`;
+      const { error: uploadError } = await supabase.storage
+        .from("avatars")
+        .upload(path, selectedProfileAvatar, {
+          cacheControl: "3600",
+          upsert: true,
+        });
+      if (uploadError) throw uploadError;
+      const { data: publicUrl } = supabase.storage
+        .from("avatars")
+        .getPublicUrl(path);
+      avatar_url = publicUrl.publicUrl;
+    } catch (error) {
+      return showMessage(
+        els.profileMessage,
+        error.message || "Could not upload the profile photo.",
         true,
       );
     }
@@ -927,6 +1078,14 @@ async function saveProfile(event) {
     );
   myProfile = data;
   renderMyProfile();
+  if (presenceChannel) {
+    presenceChannel.track({
+      user_id: session.user.id,
+      display_name: myProfile.display_name,
+      username: myProfile.username,
+      avatar_url: myProfile.avatar_url || null,
+    });
+  }
   closeProfilePanel();
   showToast("Your profile has been updated.");
 }
@@ -935,6 +1094,10 @@ async function signOut() {
   if (messageChannel) {
     await supabase.removeChannel(messageChannel);
     messageChannel = null;
+  }
+  if (presenceChannel) {
+    await supabase.removeChannel(presenceChannel);
+    presenceChannel = null;
   }
   await supabase.auth.signOut();
   session = null;
@@ -985,7 +1148,6 @@ function init() {
   els.switchAuth.addEventListener("click", () =>
     setAuthMode(authMode === "signin" ? "signup" : "signin"),
   );
-  els.editProfileBtn.addEventListener("click", openProfilePanel);
   els.profileChevron.addEventListener("click", openProfilePanel);
   els.closeProfileBtn.addEventListener("click", closeProfilePanel);
   els.profileForm.addEventListener("submit", saveProfile);
@@ -1029,12 +1191,38 @@ function init() {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => searchPeople(els.peopleSearch.value), 250);
   });
-  els.profileAvatarUrl.addEventListener("input", () => {
+  els.profileAvatarFile.addEventListener("change", () => {
+    selectedProfileAvatar = els.profileAvatarFile.files?.[0] || null;
+    if (!selectedProfileAvatar) {
+      setAvatar(els.profileAvatarPreview, myProfile);
+      return;
+    }
+    removeProfileAvatar = false;
+    els.removeProfilePhotoBtn.classList.remove("hidden");
+    if (profileAvatarPreviewUrl) URL.revokeObjectURL(profileAvatarPreviewUrl);
+    profileAvatarPreviewUrl = URL.createObjectURL(selectedProfileAvatar);
     setAvatar(els.profileAvatarPreview, {
       display_name: els.profileDisplayName.value,
       username: els.profileUsername.value,
-      avatar_url: els.profileAvatarUrl.value,
+      avatar_url: profileAvatarPreviewUrl,
     });
+  });
+  els.profilePhotoButton.addEventListener("click", () => {
+    els.profileAvatarFile.click();
+  });
+  els.removeProfilePhotoBtn.addEventListener("click", () => {
+    removeProfileAvatar = true;
+    selectedProfileAvatar = null;
+    els.profileAvatarFile.value = "";
+    if (profileAvatarPreviewUrl) {
+      URL.revokeObjectURL(profileAvatarPreviewUrl);
+      profileAvatarPreviewUrl = null;
+    }
+    setAvatar(els.profileAvatarPreview, {
+      display_name: els.profileDisplayName.value,
+      username: els.profileUsername.value,
+    });
+    els.removeProfilePhotoBtn.classList.add("hidden");
   });
   supabase.auth.onAuthStateChange(async (_event, newSession) => {
     session = newSession;
@@ -1061,3 +1249,15 @@ function init() {
 
 setAuthMode("signin");
 init();
+setInterval(() => {
+  if (!session) return;
+  latestGroups = latestGroups.filter(isGroupWithin24Hours);
+  groupChats = groupChats.filter(isGroupWithin24Hours);
+  renderPeople(people);
+  if (activeGroup && !isGroupWithin24Hours(activeGroup)) {
+    activeGroup = null;
+    els.messageForm.classList.add("hidden");
+    els.messagesArea.classList.add("hidden");
+    els.welcomePanel.classList.remove("hidden");
+  }
+}, 60 * 1000);
