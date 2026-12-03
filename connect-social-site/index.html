@@ -100,19 +100,29 @@
     </main>
 
     <main id="chatView" class="app-shell hidden">
-      <aside class="sidebar glass-card">
+      <aside id="sidebar" class="sidebar glass-card">
         <div class="sidebar-top">
           <div class="brand">
             <span class="brand-mark">c</span><span>connect</span>
           </div>
-          <button
-            id="editProfileBtn"
-            class="icon-button profile-edit-shortcut"
-            title="Edit profile"
-            aria-label="Edit profile"
-          >
-            ✎
-          </button>
+          <div class="sidebar-top-actions">
+            <button
+              id="editProfileBtn"
+              class="icon-button profile-edit-shortcut"
+              title="Edit profile"
+              aria-label="Edit profile"
+            >
+              ✎
+            </button>
+            <button
+              id="closeMobileSidebarBtn"
+              class="icon-button mobile-sidebar-close"
+              type="button"
+              aria-label="Close menu"
+            >
+              ×
+            </button>
+          </div>
         </div>
         <div class="my-profile" id="myProfileCard">
           <div class="avatar avatar-large" id="myAvatar">?</div>
@@ -330,6 +340,21 @@
         </div>
       </aside>
     </main>
+
+    <button
+      id="mobileMenuBtn"
+      class="mobile-menu-button hidden"
+      type="button"
+      aria-label="Open menu"
+      aria-controls="sidebar"
+      aria-expanded="false"
+    >
+      <span></span><span></span><span></span>
+    </button>
+    <div
+      id="mobileSidebarBackdrop"
+      class="mobile-sidebar-backdrop hidden"
+    ></div>
 
     <div id="toast" class="toast hidden" role="status"></div>
     <script type="module" src="app.js"></script>

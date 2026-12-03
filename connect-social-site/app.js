@@ -5,6 +5,7 @@ const $ = (id) => document.getElementById(id);
 const els = {
   authView: $("authView"),
   chatView: $("chatView"),
+  sidebar: $("sidebar"),
   authForm: $("authForm"),
   authTitle: $("authTitle"),
   authSubtitle: $("authSubtitle"),
@@ -25,6 +26,9 @@ const els = {
   profileChevron: $("profileChevron"),
   profilePanel: $("profilePanel"),
   closeProfileBtn: $("closeProfileBtn"),
+  mobileMenuBtn: $("mobileMenuBtn"),
+  closeMobileSidebarBtn: $("closeMobileSidebarBtn"),
+  mobileSidebarBackdrop: $("mobileSidebarBackdrop"),
   profileForm: $("profileForm"),
   profileDisplayName: $("profileDisplayName"),
   profileUsername: $("profileUsername"),
@@ -242,6 +246,7 @@ async function enterApp() {
   myProfile = await loadMyProfile();
   els.authView.classList.add("hidden");
   els.chatView.classList.remove("hidden");
+  els.mobileMenuBtn.classList.remove("hidden");
   renderMyProfile();
   await searchPeople("");
   await loadGroupChats();
@@ -454,6 +459,7 @@ function renderPeople(list) {
 }
 
 async function openConversation(person) {
+  closeMobileSidebar();
   activePerson = person;
   activeGroup = null;
   activeWorldChat = false;
@@ -482,6 +488,7 @@ async function openConversation(person) {
 }
 
 async function openGroupConversation(group) {
+  closeMobileSidebar();
   activeGroup = group;
   activePerson = null;
   activeWorldChat = false;
@@ -531,6 +538,7 @@ async function joinGroup(group, button) {
 }
 
 async function openWorldChat() {
+  closeMobileSidebar();
   activeWorldChat = true;
   activePerson = null;
   activeGroup = null;
@@ -800,6 +808,7 @@ function startRealtime() {
 }
 
 function openGroupPanel() {
+  closeMobileSidebar();
   closeProfilePanel();
   clearMessage(els.groupMessage);
   els.groupForm.reset();
@@ -843,12 +852,25 @@ async function createGroup(event) {
 }
 
 function openProfilePanel() {
+  closeMobileSidebar();
   closeGroupPanel();
   clearMessage(els.profileMessage);
   els.profilePanel.classList.remove("hidden");
 }
 function closeProfilePanel() {
   els.profilePanel.classList.add("hidden");
+}
+
+function openMobileSidebar() {
+  els.sidebar.classList.add("mobile-sidebar-open");
+  els.mobileSidebarBackdrop.classList.remove("hidden");
+  els.mobileMenuBtn.setAttribute("aria-expanded", "true");
+}
+
+function closeMobileSidebar() {
+  els.sidebar.classList.remove("mobile-sidebar-open");
+  els.mobileSidebarBackdrop.classList.add("hidden");
+  els.mobileMenuBtn.setAttribute("aria-expanded", "false");
 }
 
 async function saveProfile(event) {
@@ -925,6 +947,8 @@ async function signOut() {
   latestGroups = [];
   currentMessages = [];
   els.chatView.classList.add("hidden");
+  els.mobileMenuBtn.classList.add("hidden");
+  closeMobileSidebar();
   els.authView.classList.remove("hidden");
   els.authForm.reset();
   setAuthMode("signin");
@@ -964,6 +988,21 @@ function init() {
   els.profileChevron.addEventListener("click", openProfilePanel);
   els.closeProfileBtn.addEventListener("click", closeProfilePanel);
   els.profileForm.addEventListener("submit", saveProfile);
+  els.mobileMenuBtn.addEventListener("click", openMobileSidebar);
+  els.closeMobileSidebarBtn.addEventListener("click", closeMobileSidebar);
+  els.mobileSidebarBackdrop.addEventListener("click", closeMobileSidebar);
+  els.peopleList.addEventListener("click", () => {
+    if (window.matchMedia("(max-width: 600px)").matches) {
+      closeMobileSidebar();
+    }
+  });
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      closeMobileSidebar();
+      closeProfilePanel();
+      closeGroupPanel();
+    }
+  });
   els.worldChatBtn.addEventListener("click", openWorldChat);
   els.chatsTab.addEventListener("click", () => {
     activeSidebarTab = "chats";
